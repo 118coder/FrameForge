@@ -1152,3 +1152,45 @@ input[type="color"] {
   --panel-bg: #3a1e20; --btn2-bg: #452426; --btn2-hover: #552d2f;
   --checker-a: #351c1e; --checker-b: #2c1618; --danger: #e07a5a;
 }
+
+/* ===== 右下角轻量更新提示（自动消失，可手动关闭） ===== */
+.ff-update-toast {
+  position: fixed; right: 18px; bottom: 18px; z-index: 9999;
+  width: 300px; max-width: calc(100vw - 36px);
+  display: flex; gap: 10px; align-items: flex-start;
+  padding: 12px 14px;
+  background: var(--card-bg, #fff); color: var(--text, #222);
+  border: 1px solid var(--card-border, #ddd); border-radius: 10px;
+  box-shadow: 0 8px 26px rgba(0, 0, 0, .28);
+  font-size: 13px; line-height: 1.5;
+  opacity: 0; transform: translateY(12px);
+  transition: opacity .28s ease, transform .28s ease;
+}
+.ff-update-toast.show { opacity: 1; transform: translateY(0); }
+.ff-update-toast.hide { opacity: 0; transform: translateY(12px); }
+.ff-update-toast .ut-icon {
+  flex: 0 0 auto; width: 26px; height: 26px;
+  display: grid; place-items: center; border-radius: 50%;
+  background: var(--accent-soft, #eef7f0); color: var(--accent, #2a7);
+  font-size: 15px; font-weight: 700;
+}
+.ff-update-toast .ut-body { flex: 1 1 auto; min-width: 0; }
+.ff-update-toast .ut-title { font-weight: 700; margin-bottom: 2px; }
+.ff-update-toast .ut-desc { color: var(--text-dim, #666); font-size: 12px; }
+.ff-update-toast .ut-actions { display: flex; gap: 8px; margin-top: 9px; }
+.ff-update-toast .ut-actions button {
+  border: 1px solid var(--card-border, #ccc);
+  background: var(--btn2-bg, #f4f4f4); color: var(--text, #222);
+  border-radius: 6px; padding: 4px 11px; font-size: 12px; cursor: pointer;
+}
+.ff-update-toast .ut-actions .ut-yes {
+  background: var(--accent, #2a7); border-color: var(--accent, #2a7); color: #fff;
+}
+.ff-update-toast .ut-actions button:disabled { opacity: .6; cursor: default; }
+.ff-update-toast .ut-msg { margin-top: 8px; font-size: 12px; color: var(--text-dim, #666); }
+.ff-update-toast .ut-msg.err { color: var(--danger, #c43); }
+.ff-update-toast .ut-close {
+  flex: 0 0 auto; border: 0; background: transparent;
+  color: var(--text-dim, #888); font-size: 18px; line-height: 1;
+  cursor: pointer; padding: 0 2px;
+}
