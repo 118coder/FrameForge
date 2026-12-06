@@ -2,10 +2,14 @@
 //! 把 web/ 全部资源用 include_dir 嵌入 exe，双击即用：
 //! 自动探测端口 → 启动 HTTP 服务 → 打开默认浏览器。
 
+mod update;
+
 use include_dir::{include_dir, Dir};
+use std::collections::HashMap;
 use std::io::{prelude::*, BufReader};
 use std::net::{TcpListener, TcpStream};
 use std::process::Command;
+use std::time::Duration;
 
 static WEB: Dir = include_dir!("$CARGO_MANIFEST_DIR/../web");
 
@@ -122,8 +126,20 @@ fn handle(stream: TcpStream) {
         let _ = reader.read_exact(&mut sink);
     }
 
-    let path = req_line.split_whitespace().nth(1).unwrap_or("/").to_string();
-    let path = percent_decode(path.split('?').next().unwrap_or("/"));
+    let raw_path = req_line.split_whitespace().nth(1).unwrap_or("/").to_string();
+    let (path_part, query_part) = match raw_path.split_once('?') {
+        Some((p, q)) => (p.to_string(), q.to_string()),
+        None => (raw_path, String::new()),
+    };
+    let path = percent_decode(&path_part);
+
+    // 更新检测：只读查询 + 用户确认后的安装，两者都不影响原有路由
+    if path == "/api/update/check" {
+        return respond_json(stream, &update_check_json());
+    }
+    if path == "/api/update/install" {
+        return handle_install(stream, &query_part);
+    }
 
     if path.starts_with("/mock/") {
         return respond_mock(stream, &path);
@@ -175,4 +191,85 @@ fn respond_mock(mut stream: TcpStream, path: &str) {
     );
     let _ = stream.write_all(head.as_bytes());
     let _ = stream.write_all(body.as_bytes());
+}
+
+/* ---------------- 更新检测接口 ---------------- */
+
+fn respond_json(mut stream: TcpStream, body: &str) {
+    let head = format!(
+        "HTTP/1.1 200 OK\r\nContent-Type: application/json; charset=utf-8\r\nContent-Length: {}\r\nCache-Control: no-store\r\nAccess-Control-Allow-Origin: *\r\nConnection: close\r\n\r\n",
+        body.len()
+    );
+    let _ = stream.write_all(head.as_bytes());
+    let _ = stream.write_all(body.as_bytes());
+}
+
+fn update_check_json() -> String {
+    match update::check() {
+        Ok(Some(info)) => format!(
+            "{{\"ok\":true,\"current\":\"{}\",\"latest\":\"{}\",\"hasUpdate\":true,\"asset\":\"{}\",\"url\":\"{}\",\"size\":{},\"error\":\"\"}}",
+            update::json_escape(update::CURRENT_VERSION),
+            update::json_escape(&info.version),
+            update::json_escape(&info.asset_name),
+            update::json_escape(&info.download_url),
+            info.size
+        ),
+        Ok(None) => format!(
+            "{{\"ok\":true,\"current\":\"{}\",\"hasUpdate\":false,\"error\":\"\"}}",
+            update::json_escape(update::CURRENT_VERSION)
+        ),
+        Err(e) => format!(
+            "{{\"ok\":false,\"hasUpdate\":false,\"error\":\"{}\"}}",
+            update::json_escape(&e)
+        ),
+    }
+}
+
+fn handle_install(stream: TcpStream, query: &str) {
+    let params = parse_query(query);
+    let url = params.get("url").cloned().unwrap_or_default();
+    if url.is_empty() {
+        return respond_json(stream, "{\"ok\":false,\"error\":\"缺少下载地址\"}");
+    }
+    let info = update::ReleaseInfo {
+        version: params.get("version").cloned().unwrap_or_default(),
+        asset_name: params.get("asset").cloned().unwrap_or_default(),
+        download_url: url,
+        size: params
+            .get("size")
+            .and_then(|s| s.parse::<u64>().ok())
+            .unwrap_or(0),
+    };
+    match update::install(&info) {
+        Ok(msg) => {
+            let body = format!(
+                "{{\"ok\":true,\"message\":\"{}\"}}",
+                update::json_escape(&msg)
+            );
+            respond_json(stream, &body);
+            // 等响应真正发出去，再退出让批处理接管替换
+            std::thread::spawn(|| {
+                std::thread::sleep(Duration::from_millis(800));
+                std::process::exit(0);
+            });
+        }
+        Err(e) => {
+            let body = format!("{{\"ok\":false,\"error\":\"{}\"}}", update::json_escape(&e));
+            respond_json(stream, &body);
+        }
+    }
+}
+
+fn parse_query(q: &str) -> HashMap<String, String> {
+    let mut map = HashMap::new();
+    for kv in q.split('&') {
+        if kv.is_empty() {
+            continue;
+        }
+        let mut it = kv.splitn(2, '=');
+        let k = percent_decode(it.next().unwrap_or(""));
+        let v = percent_decode(it.next().unwrap_or(""));
+        map.insert(k, v);
+    }
+    map
 }

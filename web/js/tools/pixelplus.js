@@ -286,7 +286,9 @@
       img.src = url;
     }
 
-    document.addEventListener("keydown", function onKey(e) {
+    // 具名函数表达式的 onKey 只在函数体内可见，cleanup 里 removeEventListener 拿不到，
+    // 这里改成函数声明，保证添加/移除用的是同一个引用。
+    function onKey(e) {
       if (panes[1].style.display === "none") return;
       var k = e.key.toLowerCase();
       if ((e.ctrlKey || e.metaKey) && k === "z") {
@@ -303,7 +305,8 @@
       else if (k === "g") setTool("super");
       else if (k === "[") { brushSize = Math.max(1, brushSize - 1); brushSizeSlider.set(brushSize); }
       else if (k === "]") { brushSize = Math.min(32, brushSize + 1); brushSizeSlider.set(brushSize); }
-    });
+    }
+    document.addEventListener("keydown", onKey);
 
     card.appendChild(tabBar);
     card.appendChild(panes[0]);

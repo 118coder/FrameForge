@@ -41,12 +41,6 @@
       }).catch(function (e) { UI.modal("Error", UI.el("p", {}, [String(e.message || e)])); });
     }
 
-    var transfer = sessionStorage.getItem("ff.transfer");
-    if (transfer) {
-      sessionStorage.removeItem("ff.transfer");
-      loadFromSrc(transfer, false);
-    }
-
     var infoBar = UI.el("div", { class: "hint-text mt8" }, []);
     var uploadWrap = UI.el("div", {}, [dz, infoBar]);
 
@@ -73,6 +67,8 @@
     /* ---------------- Tabs ---------------- */
 
     var tabBar = UI.el("div", { class: "row mb14", style: { gap: "6px" } }, []);
+    var currentTab = 0;      // 当前选中的 Tab 索引
+    var actionBtns = {};     // 每个 Tab 对应的「开始处理」按钮
     var paneWrap = UI.el("div", {}, []);
     var panes = [];
     var tabBtns = [];
@@ -87,8 +83,17 @@
       tabBar.appendChild(btn);
     });
     function show(n) {
+      currentTab = n;
       tabBtns.forEach(function (b, i) { b.className = "btn " + (i === n ? "btn-primary" : "btn-outline"); });
       panes.forEach(function (p, i) { p.style.display = i === n ? "" : "none"; });
+    }
+    /* 图片载入后，自动按当前 Tab 跑一次处理（原代码只调用未定义，导致 ReferenceError） */
+    function applyCurrent() {
+      var id = TABS[currentTab];
+      // 色表对标需要两张图，交给它自己的上传区触发，这里不自动跑
+      if (id === "match") return;
+      var b = actionBtns[id];
+      if (b && typeof b.click === "function") b.click();
     }
     function tabPane(id, paramRows) {
       var idx = TABS.indexOf(id);
@@ -107,6 +112,7 @@
       });
     });
     tabPane("block", [blockSize.el, blockHint, UI.el("div", { class: "mt14" }, [blockBtn])]);
+    actionBtns.block = blockBtn;
 
     /* ========== Tab 2: 合并临近色 ========== */
 
@@ -117,6 +123,7 @@
       showResult(FF.Lab.mergeSimilar(state.orig, mergeStrength.value), t("pixel.tab.merge"));
     });
     tabPane("merge", [mergeStrength.el, mergeHint, UI.el("div", { class: "mt14" }, [mergeBtn])]);
+    actionBtns.merge = mergeBtn;
 
     /* ========== Tab 3: 16色像素图 ========== */
 
@@ -132,6 +139,7 @@
         .then(function (im) { showResult(im, t("pixel.tab.c16")); });
     });
     tabPane("c16", [c16Algo.el, c16Count.el, c16Dither.el, UI.el("div", { class: "mt14" }, [c16Btn])]);
+    actionBtns.c16 = c16Btn;
 
     /* ========== Tab 4: 完美像素 ========== */
 
@@ -176,6 +184,7 @@
     });
     tabPane("perfect", [ppSample.el, ppManual.el, ppGrid, ppMinSize.el, ppPeak.el, ppFixSquare.el, ppHint,
       UI.el("div", { class: "mt14" }, [ppBtn])]);
+    actionBtns.perfect = ppBtn;
 
     /* ========== Tab 5: 超级完美像素 ========== */
 
@@ -207,6 +216,7 @@
       }
     });
     tabPane("super", [spMode.el, spSpec, spColors.el, UI.el("div", { class: "mt14" }, [spBtn])]);
+    actionBtns.super = spBtn;
 
     /* ========== Tab 6: 色表对标 ========== */
 
@@ -386,6 +396,7 @@
       pane.appendChild(advUpscale.el);
       pane.appendChild(UI.el("div", { class: "mt14" }, [advBtn]));
       pane.appendChild(advMeta);
+      actionBtns.adv = advBtn;
     })();
 
     /* ---------------- 组装 ---------------- */
@@ -396,6 +407,13 @@
     card.appendChild(resultBox);
     show(0);
     matchTry();
+
+    // 跨工具传图：等 UI 全部建好后再加载，保证 applyCurrent 能正常触发
+    var transfer = sessionStorage.getItem("ff.transfer");
+    if (transfer) {
+      sessionStorage.removeItem("ff.transfer");
+      loadFromSrc(transfer, false);
+    }
 
     return { root: root, onPaste: function (u) { loadFromSrc(u, false); }, onDrop: function (u) { loadFromSrc(u, false); } };
   };
